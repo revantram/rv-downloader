@@ -202,12 +202,6 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
                                 request.addOption("--user-agent", BROWSER_USER_AGENT)
-                                if (!cookies.isNullOrBlank()) {
-                                    request.addOption("--add-header", "Cookie:$cookies")
-                                }
-                                if (!referer.isNullOrBlank()) {
-                                    request.addOption("--add-header", "Referer:$referer")
-                                }
                                 request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val info: VideoInfo? = try {
