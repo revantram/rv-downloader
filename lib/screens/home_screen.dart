@@ -398,10 +398,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       cleanMessage = error.message ?? error.code;
     }
 
+    // Strip verbose Java/Kotlin stack traces if present
+    final stackIdx = cleanMessage.indexOf('\n\tat ');
+    if (stackIdx != -1) {
+      cleanMessage = cleanMessage.substring(0, stackIdx).trim();
+    }
+    final ytExIdx = cleanMessage.indexOf('com.yausername.youtubedl_android.');
+    if (ytExIdx > 0) {
+      cleanMessage = cleanMessage.substring(0, ytExIdx).trim();
+      if (cleanMessage.endsWith(',')) {
+        cleanMessage = cleanMessage.substring(0, cleanMessage.length - 1).trim();
+      }
+    }
+
     if (cleanMessage.contains('HTTP Error 403') || cleanMessage.contains('Forbidden')) {
       cleanMessage = 'Access was restricted by the platform. The media might be private or requires an account login.';
+    } else if (cleanMessage.contains('empty media response')) {
+      cleanMessage = 'Instagram blocked anonymous access or this post requires an account login.';
+    } else if (cleanMessage.contains('No video formats found')) {
+      cleanMessage = 'No downloadable media formats were found at this link. The post may be private or image-only.';
     } else if (cleanMessage.contains('Unsupported URL') || cleanMessage.contains('is not a valid URL')) {
-      cleanMessage = 'This URL does not appear to contain downloadable media or is not supported.';
+      cleanMessage = 'This URL does not appear to contain directly downloadable media or requires opening in a browser.';
     } else if (cleanMessage == 'fg' || cleanMessage.contains('instance not initialized')) {
       cleanMessage = 'yt-dlp engine is loading its native components. Please wait a moment and try again.';
     }

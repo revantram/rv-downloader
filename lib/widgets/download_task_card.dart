@@ -3,6 +3,7 @@ import '../models/download_task.dart';
 import '../services/native_downloader_service.dart';
 import '../services/settings_service.dart';
 import '../utils/file_utils.dart';
+import '../utils/url_detector.dart';
 import 'liquid_glass_card.dart';
 
 class DownloadTaskCard extends StatelessWidget {
@@ -217,10 +218,7 @@ class DownloadTaskCard extends StatelessWidget {
                     height: 1.3,
                   ),
                 ),
-                if (task.url.contains('terabox') ||
-                    task.url.contains('1024tera') ||
-                    task.error.contains('Browser') ||
-                    task.error.contains('Unsupported URL')) ...[
+                if (task.url.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -239,14 +237,16 @@ class DownloadTaskCard extends StatelessWidget {
                             width: 0.8,
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.open_in_browser_rounded, size: 14, color: Color(0xFF38BDF8)),
-                            SizedBox(width: 6),
+                            const Icon(Icons.open_in_browser_rounded, size: 14, color: Color(0xFF38BDF8)),
+                            const SizedBox(width: 6),
                             Text(
-                              'Open in Browser / TeraBox',
-                              style: TextStyle(
+                              UrlDetector.isTeraBox(task.url)
+                                  ? 'Open in Browser / TeraBox'
+                                  : 'Open in Browser',
+                              style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF38BDF8),
                                 fontWeight: FontWeight.bold,

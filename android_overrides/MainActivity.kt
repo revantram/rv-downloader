@@ -25,12 +25,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : FlutterActivity() {
 
     private val CHANNEL_NAME = "com.rvbhati.rvdownloader/engine"
     private val PROGRESS_EVENT_CHANNEL = "com.rvbhati.rvdownloader/progress_events"
+    private val BROWSER_USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pendingSharedText: String? = null
@@ -196,6 +200,7 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--ignore-no-formats-error")
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
+                                request.addOption("--user-agent", BROWSER_USER_AGENT)
                                 request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val info: VideoInfo? = try {
@@ -311,6 +316,7 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--ignore-no-formats-error")
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
+                                request.addOption("--user-agent", BROWSER_USER_AGENT)
                                 request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val outputTemplate = if (!customTitle.isNullOrBlank() && 
@@ -409,11 +415,46 @@ class MainActivity : FlutterActivity() {
                                 val errorMsg = e.message ?: e.localizedMessage ?: "Download failed: Unknown error"
                                 Log.e("RVDownloader", "startDownload failed: $errorMsg", e)
 
+                                // Universal Web Audio / Media Fallback when yt-dlp cannot extract the URL
+                                if (errorMsg.contains("Unsupported URL", ignoreCase = true) ||
+                                    errorMsg.contains("No video formats found", ignoreCase = true) ||
+                                    errorMsg.contains("Unable to extract", ignoreCase = true)) {
+                                    sendProgressEvent(mapOf(
+                                        "taskId" to taskId,
+                                        "status" to "downloading",
+                                        "progress" to 5.0,
+                                        "eta" to 0L,
+                                        "line" to "Trying universal web media extractor..."
+                                    ))
+                                    val fallbackFile = tryUniversalWebFallbackDownload(
+                                        taskId = taskId,
+                                        url = url,
+                                        outDir = outDir,
+                                        customTitle = customTitle,
+                                        isAudioOnly = isAudioOnly
+                                    )
+                                    if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 1024) {
+                                        scanMediaFile(fallbackFile.absolutePath)
+                                        sendProgressEvent(mapOf(
+                                            "taskId" to taskId,
+                                            "status" to "completed",
+                                            "progress" to 100.0,
+                                            "filePath" to fallbackFile.absolutePath,
+                                            "line" to "Downloaded via Universal Web Extractor"
+                                        ))
+                                        return@launch
+                                    }
+                                }
+
                                 var userFriendlyError = errorMsg
                                 if (errorMsg.contains("Unsupported URL", ignoreCase = true) && (url.contains("terabox") || url.contains("1024tera"))) {
                                     userFriendlyError = "TeraBox verification required. Tap 'Open in Browser' to view or download directly."
                                 } else if (errorMsg.contains("Unsupported URL", ignoreCase = true)) {
-                                    userFriendlyError = "Unsupported URL: Please check the link or open directly in browser."
+                                    userFriendlyError = if (isAudioOnly) {
+                                        "Could not extract direct audio from this page (may require login or JS playback). Tap 'Open in Browser'."
+                                    } else {
+                                        "Unsupported URL: Please check the link or open directly in browser."
+                                    }
                                 } else if (errorMsg.contains("older than 90 days", ignoreCase = true) || errorMsg.contains("extractor", ignoreCase = true)) {
                                     userFriendlyError = "yt-dlp extractor is outdated. Tap 'Update yt-dlp Extractor' in Settings."
                                     try {
@@ -533,18 +574,27 @@ class MainActivity : FlutterActivity() {
         return publicDir.absolutePath
     }
 
+    private fun isSupportedMediaFile(file: File): Boolean {
+        if (!file.isFile || file.length() <= 1024) return false
+        val name = file.name.lowercase()
+        return name.endsWith(".mp4") ||
+            name.endsWith(".mp3") ||
+            name.endsWith(".mkv") ||
+            name.endsWith(".webm") ||
+            name.endsWith(".m4a") ||
+            name.endsWith(".wav") ||
+            name.endsWith(".ogg") ||
+            name.endsWith(".opus") ||
+            name.endsWith(".aac") ||
+            name.endsWith(".flac")
+    }
+
     private fun scanRecentFiles(dir: File, minModifiedTime: Long = 0L): List<File> {
         return try {
             dir.listFiles()
                 ?.filter {
-                    it.isFile &&
-                    it.length() > 1024 &&
-                    (minModifiedTime == 0L || it.lastModified() >= (minModifiedTime - 15000L)) &&
-                    (it.name.endsWith(".mp4", ignoreCase = true) ||
-                     it.name.endsWith(".mp3", ignoreCase = true) ||
-                     it.name.endsWith(".mkv", ignoreCase = true) ||
-                     it.name.endsWith(".webm", ignoreCase = true) ||
-                     it.name.endsWith(".m4a", ignoreCase = true))
+                    isSupportedMediaFile(it) &&
+                    (minModifiedTime == 0L || it.lastModified() >= (minModifiedTime - 15000L))
                 } ?: emptyList()
         } catch (_: Throwable) {
             emptyList()
@@ -558,19 +608,283 @@ class MainActivity : FlutterActivity() {
         }
         return try {
             dir.listFiles()
-                ?.filter { 
-                    it.isFile && 
-                    it.length() > 1024 &&
-                    (it.name.endsWith(".mp4", ignoreCase = true) ||
-                     it.name.endsWith(".mp3", ignoreCase = true) ||
-                     it.name.endsWith(".mkv", ignoreCase = true) ||
-                     it.name.endsWith(".webm", ignoreCase = true) ||
-                     it.name.endsWith(".m4a", ignoreCase = true)) 
-                }
+                ?.filter { isSupportedMediaFile(it) }
                 ?.maxByOrNull { it.lastModified() }
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun tryUniversalWebFallbackDownload(
+        taskId: String,
+        url: String,
+        outDir: File,
+        customTitle: String?,
+        isAudioOnly: Boolean
+    ): File? {
+        var conn: HttpURLConnection? = null
+        try {
+            val (finalUrl, connection) = openFollowingRedirects(url, null) ?: return null
+            conn = connection
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return null
+            }
+
+            val contentType = (conn.contentType ?: "").lowercase()
+            val disposition = conn.getHeaderField("Content-Disposition") ?: ""
+
+            // Case 1: URL directly serves an audio/video stream
+            val isDirectMedia = contentType.startsWith("audio/") ||
+                contentType.startsWith("video/") ||
+                contentType.contains("application/ogg") ||
+                (contentType.contains("application/octet-stream") && hasMediaExtension(finalUrl))
+
+            if (isDirectMedia) {
+                val ext = guessExtension(finalUrl, contentType, isAudioOnly)
+                val baseName = resolveSafeBaseName(customTitle, disposition, finalUrl, null)
+                val outFile = File(outDir, "$baseName-$taskId.$ext")
+                return downloadStreamToFile(taskId, conn, outFile)
+            }
+
+            // Case 2: HTML or JSON page — inspect for embedded audio/video URLs
+            if (contentType.contains("text/html") || contentType.contains("application/json") || contentType.contains("text/plain") || contentType.isBlank()) {
+                val body = conn.inputStream.bufferedReader().use { reader ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(8192)
+                    var total = 0
+                    while (total < 2 * 1024 * 1024) {
+                        val read = reader.read(buf)
+                        if (read == -1) break
+                        sb.append(buf, 0, read)
+                        total += read
+                    }
+                    sb.toString()
+                }
+                conn.disconnect()
+                conn = null
+
+                val pageTitle = extractHtmlTitle(body)
+                val candidates = extractMediaCandidatesFromHtml(body, finalUrl, isAudioOnly)
+                for (candidate in candidates) {
+                    // If HLS playlist, hand back to yt-dlp
+                    if (candidate.contains(".m3u8", ignoreCase = true)) {
+                        try {
+                            val hlsReq = YoutubeDLRequest(candidate)
+                            hlsReq.addOption("--no-check-certificates")
+                            hlsReq.addOption("--user-agent", BROWSER_USER_AGENT)
+                            hlsReq.addOption("--add-header", "Referer:$finalUrl")
+                            val safeName = resolveSafeBaseName(customTitle, "", candidate, pageTitle)
+                            hlsReq.addOption("-o", "${outDir.absolutePath}/$safeName-%(id)s.%(ext)s")
+                            if (isAudioOnly) {
+                                hlsReq.addOption("-f", "bestaudio/best")
+                            }
+                            val hlsStart = System.currentTimeMillis()
+                            YoutubeDL.getInstance().execute(hlsReq, "${taskId}_hls") { progress, etaInSeconds, line ->
+                                sendProgressEvent(mapOf(
+                                    "taskId" to taskId,
+                                    "status" to "downloading",
+                                    "progress" to progress.toDouble(),
+                                    "eta" to etaInSeconds,
+                                    "line" to (line ?: "")
+                                ))
+                            }
+                            val downloaded = scanRecentFiles(outDir, hlsStart).maxByOrNull { it.lastModified() }
+                            if (downloaded != null) return downloaded
+                        } catch (_: Throwable) {}
+                        continue
+                    }
+
+                    val dlPair = openFollowingRedirects(candidate, finalUrl) ?: continue
+                    val mediaConn = dlPair.second
+                    try {
+                        if (mediaConn.responseCode in 200..299) {
+                            val mType = (mediaConn.contentType ?: "").lowercase()
+                            if (!mType.contains("text/html")) {
+                                val mDisp = mediaConn.getHeaderField("Content-Disposition") ?: ""
+                                val ext = guessExtension(dlPair.first, mType, isAudioOnly)
+                                val baseName = resolveSafeBaseName(customTitle, mDisp, dlPair.first, pageTitle)
+                                val outFile = File(outDir, "$baseName-$taskId.$ext")
+                                val saved = downloadStreamToFile(taskId, mediaConn, outFile)
+                                if (saved != null) return saved
+                            }
+                        }
+                    } finally {
+                        try { mediaConn.disconnect() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w("RVDownloader", "Universal web fallback warning: ${e.message}")
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
+        return null
+    }
+
+    private fun openFollowingRedirects(startUrl: String, referer: String?): Pair<String, HttpURLConnection>? {
+        var currentUrl = startUrl
+        for (i in 0 until 8) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 15000
+                readTimeout = 30000
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                if (!referer.isNullOrBlank()) {
+                    setRequestProperty("Referer", referer)
+                }
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) return null
+                currentUrl = URL(URL(currentUrl), loc).toString()
+                continue
+            }
+            return Pair(currentUrl, conn)
+        }
+        return null
+    }
+
+    private fun downloadStreamToFile(taskId: String, conn: HttpURLConnection, outFile: File): File? {
+        val totalBytes = conn.contentLengthLong
+        var downloaded = 0L
+        val startMs = System.currentTimeMillis()
+        var lastEmitMs = 0L
+
+        conn.inputStream.use { input ->
+            FileOutputStream(outFile).use { output ->
+                val buffer = ByteArray(16384)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    output.write(buffer, 0, read)
+                    downloaded += read
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastEmitMs >= 350L) {
+                        lastEmitMs = now
+                        val pct = if (totalBytes > 0) (downloaded * 100.0 / totalBytes).coerceIn(0.0, 99.9) else 50.0
+                        val elapsedSec = ((now - startMs) / 1000.0).coerceAtLeast(0.5)
+                        val speedBytes = downloaded / elapsedSec
+                        val etaSec = if (totalBytes > 0 && speedBytes > 0) ((totalBytes - downloaded) / speedBytes).toLong() else 0L
+                        sendProgressEvent(mapOf(
+                            "taskId" to taskId,
+                            "status" to "downloading",
+                            "progress" to pct,
+                            "eta" to etaSec,
+                            "line" to "Downloading media..."
+                        ))
+                    }
+                }
+            }
+        }
+
+        return if (outFile.exists() && outFile.length() > 1024) {
+            outFile
+        } else {
+            outFile.delete()
+            null
+        }
+    }
+
+    private fun extractHtmlTitle(html: String): String? {
+        val ogTitle = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.getOrNull(1)
+        if (!ogTitle.isNullOrBlank()) return ogTitle.trim()
+        val title = Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.getOrNull(1)
+        return title?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun extractMediaCandidatesFromHtml(html: String, baseUrl: String, isAudioOnly: Boolean): List<String> {
+        val unescaped = html
+            .replace("\\u0026", "&")
+            .replace("\\u003d", "=")
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+
+        val results = LinkedHashSet<String>()
+        fun addCandidate(raw: String?) {
+            if (raw.isNullOrBlank()) return
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("data:") || trimmed.startsWith("blob:")) return
+            try {
+                val resolved = URL(URL(baseUrl), trimmed).toString()
+                if (resolved.startsWith("http://") || resolved.startsWith("https://")) {
+                    results.add(resolved)
+                }
+            } catch (_: Throwable) {}
+        }
+
+        val audioPatterns = listOf(
+            Regex("""<meta[^>]+property=["']og:audio(?::url|:secure_url)?["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<audio[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<source[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""["'](?:audioUrl|audio_url|streamUrl|stream_url|contentUrl)["']\s*:\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""https?://[^\s"'<>\\]+\.(?:mp3|m4a|wav|ogg|opus|aac|flac|weba)(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+        )
+
+        val videoPatterns = listOf(
+            Regex("""<meta[^>]+property=["']og:video(?::url|:secure_url)?["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<video[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""https?://[^\s"'<>\\]+\.(?:mp4|webm|m3u8)(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
+        )
+
+        val orderedPatterns = if (isAudioOnly) audioPatterns + videoPatterns else videoPatterns + audioPatterns
+        for (pattern in orderedPatterns) {
+            for (match in pattern.findAll(unescaped)) {
+                val value = if (match.groupValues.size > 1) match.groupValues[1] else match.value
+                addCandidate(value)
+                if (results.size >= 12) break
+            }
+            if (results.size >= 12) break
+        }
+        return results.toList()
+    }
+
+    private fun hasMediaExtension(url: String): Boolean {
+        val clean = url.substringBefore('?').lowercase()
+        return clean.endsWith(".mp3") || clean.endsWith(".m4a") || clean.endsWith(".wav") ||
+            clean.endsWith(".ogg") || clean.endsWith(".opus") || clean.endsWith(".aac") ||
+            clean.endsWith(".flac") || clean.endsWith(".mp4") || clean.endsWith(".webm")
+    }
+
+    private fun guessExtension(url: String, contentType: String, isAudioOnly: Boolean): String {
+        val clean = url.substringBefore('?').lowercase()
+        for (ext in listOf("mp3", "m4a", "wav", "ogg", "opus", "aac", "flac", "weba", "mp4", "webm")) {
+            if (clean.endsWith(".$ext")) return ext
+        }
+        return when {
+            contentType.contains("mpeg") || contentType.contains("mp3") -> "mp3"
+            contentType.contains("mp4") && isAudioOnly -> "m4a"
+            contentType.contains("aac") -> "aac"
+            contentType.contains("wav") -> "wav"
+            contentType.contains("ogg") -> "ogg"
+            contentType.contains("opus") -> "opus"
+            contentType.contains("flac") -> "flac"
+            contentType.contains("webm") -> "webm"
+            contentType.contains("mp4") -> "mp4"
+            isAudioOnly -> "mp3"
+            else -> "mp4"
+        }
+    }
+
+    private fun resolveSafeBaseName(customTitle: String?, disposition: String, url: String, pageTitle: String?): String {
+        val fromCustom = customTitle?.trim()?.takeIf {
+            it.isNotBlank() &&
+            !it.contains("Downloading media", ignoreCase = true) &&
+            !it.contains("Online Media", ignoreCase = true) &&
+            !it.contains("Web Media", ignoreCase = true)
+        }
+        val fromDisp = Regex("""filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?""", RegexOption.IGNORE_CASE)
+            .find(disposition)?.groupValues?.getOrNull(1)?.substringBeforeLast('.')
+        val fromUrl = url.substringBefore('?').substringAfterLast('/').substringBeforeLast('.')
+            .takeIf { it.isNotBlank() && it.length in 2..80 }
+        val raw = fromCustom ?: fromDisp ?: pageTitle ?: fromUrl ?: "RV_Media"
+        return raw.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").take(80).ifBlank { "RV_Media" }
     }
 
     private fun scanMediaFile(filePath: String) {
