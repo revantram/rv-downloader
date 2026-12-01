@@ -70,6 +70,27 @@ class NativeDownloaderService extends ChangeNotifier {
   }
 
   void _handleProgressEvent(Map<String, dynamic> data) {
+    if (data['type'] == 'webview_download') {
+      final url = data['url']?.toString() ?? '';
+      if (url.isNotEmpty) {
+        final title = data['title']?.toString() ?? 'Web Media';
+        final cookies = data['cookies']?.toString();
+        final referer = data['referer']?.toString();
+        final isAudio = data['isAudioOnly'] == true;
+        startDownload(
+          url: url,
+          title: title,
+          quality: SettingsService.instance.defaultQuality,
+          isAudioOnly: isAudio,
+          audioBitrate: SettingsService.instance.defaultBitrate,
+          customTitle: title,
+          cookies: cookies,
+          referer: referer,
+        );
+      }
+      return;
+    }
+
     final taskId = data['taskId']?.toString();
     if (taskId == null) return;
 
@@ -185,6 +206,8 @@ class NativeDownloaderService extends ChangeNotifier {
     bool isAudioOnly = false,
     String audioBitrate = '320k',
     String? customTitle,
+    String? cookies,
+    String? referer,
   }) async {
     final taskId = DateTime.now().millisecondsSinceEpoch.toString();
     final targetDir = SettingsService.instance.downloadPath;
@@ -248,6 +271,8 @@ class NativeDownloaderService extends ChangeNotifier {
         'isAudioOnly': isAudioOnly,
         'audioBitrate': audioBitrate,
         'customTitle': customTitle,
+        'cookies': cookies,
+        'referer': referer,
         'targetDir': targetDir,
       });
     } catch (e) {
@@ -287,6 +312,18 @@ class NativeDownloaderService extends ChangeNotifier {
   Future<bool> shareFile(String path) async {
     try {
       final res = await _methodChannel.invokeMethod('shareFile', {'path': path});
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openWebView(String url, {String? title}) async {
+    try {
+      final res = await _methodChannel.invokeMethod('openWebView', {
+        'url': url,
+        'title': title ?? 'Ad-Free Browser',
+      });
       return res == true;
     } catch (_) {
       return false;

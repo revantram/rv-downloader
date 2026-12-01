@@ -54,6 +54,7 @@ jobs:
           mkdir -p android/app/src/main/kotlin/com/rvbhati/rvdownloader
           cp android_overrides/App.kt android/app/src/main/kotlin/com/rvbhati/rvdownloader/App.kt
           cp android_overrides/MainActivity.kt android/app/src/main/kotlin/com/rvbhati/rvdownloader/MainActivity.kt
+          cp android_overrides/AdFreeWebViewActivity.kt android/app/src/main/kotlin/com/rvbhati/rvdownloader/AdFreeWebViewActivity.kt
 
           # Replace default package name with com.rvbhati.rvdownloader
           sed -i 's/com\.rvbhati\.rv_downloader/com.rvbhati.rvdownloader/g' android/app/build.gradle* || true

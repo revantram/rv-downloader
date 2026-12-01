@@ -220,42 +220,78 @@ class DownloadTaskCard extends StatelessWidget {
                 ),
                 if (task.url.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: InkWell(
-                      onTap: () {
-                        NativeDownloaderService.instance.openUrl(task.url);
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB).withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: const Color(0xFF38BDF8).withValues(alpha: 0.5),
-                            width: 0.8,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      InkWell(
+                        onTap: () {
+                          NativeDownloaderService.instance.openWebView(
+                            task.url,
+                            title: task.title,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2563EB).withValues(alpha: 0.24),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFF38BDF8).withValues(alpha: 0.6),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.shield_rounded, size: 14, color: Color(0xFF38BDF8)),
+                              SizedBox(width: 6),
+                              Text(
+                                'Ad-Free WebView',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF38BDF8),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.open_in_browser_rounded, size: 14, color: Color(0xFF38BDF8)),
-                            const SizedBox(width: 6),
-                            Text(
-                              UrlDetector.isTeraBox(task.url)
-                                  ? 'Open in Browser / TeraBox'
-                                  : 'Open in Browser',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF38BDF8),
-                                fontWeight: FontWeight.bold,
-                              ),
+                      ),
+                      InkWell(
+                        onTap: () {
+                          NativeDownloaderService.instance.openUrl(task.url);
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              width: 0.8,
                             ),
-                          ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.open_in_browser_rounded, size: 14, color: Colors.white70),
+                              const SizedBox(width: 5),
+                              Text(
+                                UrlDetector.isTeraBox(task.url) ? 'TeraBox / Browser' : 'Browser',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white70,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ],

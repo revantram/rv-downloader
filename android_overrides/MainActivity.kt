@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
 
     private val CHANNEL_NAME = "com.rvbhati.rvdownloader/engine"
     private val PROGRESS_EVENT_CHANNEL = "com.rvbhati.rvdownloader/progress_events"
+    private val WEBVIEW_REQUEST_CODE = 7001
     private val BROWSER_USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -201,6 +202,12 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
                                 request.addOption("--user-agent", BROWSER_USER_AGENT)
+                                if (!cookies.isNullOrBlank()) {
+                                    request.addOption("--add-header", "Cookie:$cookies")
+                                }
+                                if (!referer.isNullOrBlank()) {
+                                    request.addOption("--add-header", "Referer:$referer")
+                                }
                                 request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val info: VideoInfo? = try {
@@ -280,6 +287,8 @@ class MainActivity : FlutterActivity() {
                         val quality = call.argument<String>("quality") ?: "best"
                         val isAudioOnly = call.argument<Boolean>("isAudioOnly") ?: false
                         val customTitle = call.argument<String>("customTitle")
+                        val cookies = call.argument<String>("cookies")
+                        val referer = call.argument<String>("referer")
                         val targetDir = call.argument<String>("targetDir") ?: getPublicDownloadDir()
 
                         if (url.isBlank()) {
@@ -317,6 +326,12 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
                                 request.addOption("--user-agent", BROWSER_USER_AGENT)
+                                if (!cookies.isNullOrBlank()) {
+                                    request.addOption("--add-header", "Cookie:$cookies")
+                                }
+                                if (!referer.isNullOrBlank()) {
+                                    request.addOption("--add-header", "Referer:$referer")
+                                }
                                 request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val outputTemplate = if (!customTitle.isNullOrBlank() && 
@@ -431,7 +446,9 @@ class MainActivity : FlutterActivity() {
                                         url = url,
                                         outDir = outDir,
                                         customTitle = customTitle,
-                                        isAudioOnly = isAudioOnly
+                                        isAudioOnly = isAudioOnly,
+                                        cookies = cookies,
+                                        referer = referer
                                     )
                                     if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 1024) {
                                         scanMediaFile(fallbackFile.absolutePath)
@@ -525,6 +542,27 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "openWebView" -> {
+                        val url = call.argument<String>("url")
+                        val title = call.argument<String>("title") ?: "Ad-Free Browser"
+                        if (!url.isNullOrBlank()) {
+                            try {
+                                val intent = Intent(this, AdFreeWebViewActivity::class.java).apply {
+                                    putExtra("url", url)
+                                    putExtra("title", title)
+                                }
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(intent, WEBVIEW_REQUEST_CODE)
+                                result.success(true)
+                            } catch (e: Throwable) {
+                                Log.e("RVDownloader", "Failed to open AdFreeWebView: ${e.message}")
+                                result.success(false)
+                            }
+                        } else {
+                            result.error("INVALID_URL", "URL is empty", null)
+                        }
+                    }
+
                     "openUrl" -> {
                         val url = call.argument<String>("url")
                         if (!url.isNullOrBlank()) {
@@ -556,6 +594,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == WEBVIEW_REQUEST_CODE && resultCode == RESULT_OK && data != null) {
+            val mediaUrl = data.getStringExtra("media_url") ?: return
+            val pageTitle = data.getStringExtra("page_title") ?: "Web Media"
+            val cookies = data.getStringExtra("cookies") ?: ""
+            val referer = data.getStringExtra("referer") ?: ""
+            val isAudio = data.getBooleanExtra("is_audio", false)
+            sendProgressEvent(mapOf(
+                "type" to "webview_download",
+                "url" to mediaUrl,
+                "title" to pageTitle,
+                "cookies" to cookies,
+                "referer" to referer,
+                "isAudioOnly" to isAudio
+            ))
+        }
     }
 
     private fun sendProgressEvent(data: Map<String, Any?>) {
@@ -620,11 +678,21 @@ class MainActivity : FlutterActivity() {
         url: String,
         outDir: File,
         customTitle: String?,
-        isAudioOnly: Boolean
+        isAudioOnly: Boolean,
+        cookies: String? = null,
+        referer: String? = null
     ): File? {
         var conn: HttpURLConnection? = null
         try {
-            val (finalUrl, connection) = openFollowingRedirects(url, null) ?: return null
+            // Rewrite Google Drive share links to direct download
+            val driveMatch = Regex("""drive\.google\.com/file/d/([a-zA-Z0-9_-]+)""").find(url)
+            val effectiveUrl = if (driveMatch != null) {
+                "https://drive.google.com/uc?export=download&id=${driveMatch.groupValues[1]}"
+            } else {
+                url
+            }
+
+            val (finalUrl, connection) = openFollowingRedirects(effectiveUrl, referer, cookies) ?: return null
             conn = connection
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -696,7 +764,7 @@ class MainActivity : FlutterActivity() {
                         continue
                     }
 
-                    val dlPair = openFollowingRedirects(candidate, finalUrl) ?: continue
+                    val dlPair = openFollowingRedirects(candidate, finalUrl, cookies) ?: continue
                     val mediaConn = dlPair.second
                     try {
                         if (mediaConn.responseCode in 200..299) {
@@ -723,7 +791,7 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
-    private fun openFollowingRedirects(startUrl: String, referer: String?): Pair<String, HttpURLConnection>? {
+    private fun openFollowingRedirects(startUrl: String, referer: String?, cookies: String? = null): Pair<String, HttpURLConnection>? {
         var currentUrl = startUrl
         for (i in 0 until 8) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -735,6 +803,9 @@ class MainActivity : FlutterActivity() {
                 setRequestProperty("Accept-Language", "en-US,en;q=0.9")
                 if (!referer.isNullOrBlank()) {
                     setRequestProperty("Referer", referer)
+                }
+                if (!cookies.isNullOrBlank()) {
+                    setRequestProperty("Cookie", cookies)
                 }
             }
             val code = conn.responseCode

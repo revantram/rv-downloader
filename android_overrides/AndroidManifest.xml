@@ -48,6 +48,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".AdFreeWebViewActivity"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize"
+            android:theme="@android:style/Theme.NoTitleBar" />
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

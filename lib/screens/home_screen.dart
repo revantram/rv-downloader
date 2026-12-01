@@ -327,15 +327,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             ),
-            icon: const Icon(Icons.open_in_browser_rounded, color: Colors.white, size: 18),
+            icon: const Icon(Icons.shield_rounded, color: Colors.white, size: 18),
             label: const Text(
-              'Open in Browser',
+              'Ad-Free WebView',
               style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
             ),
             onPressed: () {
               Navigator.pop(ctx);
-              NativeDownloaderService.instance.openUrl(url);
-              _showToast('ब्राउज़र में खोला जा रहा है...');
+              NativeDownloaderService.instance.openWebView(url, title: 'TeraBox Ad-Free');
+              _showToast('Ad-Free WebView में खोला जा रहा है...');
             },
           ),
         ],
@@ -457,6 +457,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Dismiss', style: TextStyle(color: Colors.white70)),
           ),
+          if (_urlController.text.trim().isNotEmpty)
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF16A34A),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.shield_rounded, color: Colors.white, size: 16),
+              label: const Text('Ad-Free WebView', style: TextStyle(color: Colors.white)),
+              onPressed: () {
+                final target = _urlController.text.trim();
+                Navigator.pop(ctx);
+                NativeDownloaderService.instance.openWebView(target);
+              },
+            ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0A84FF),
