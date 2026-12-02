@@ -116,10 +116,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 18),
 
-                // DEVELOPER OPTIONS & IN-APP UPDATE CARD AT THE VERY TOP
-                const DeveloperOptionsCard(),
-                const SizedBox(height: 22),
-
                 // yt-dlp Section
                 _buildSectionHeader('CORE YT-DLP ENGINE', settings.secondaryTextColor),
                 const SizedBox(height: 8),
@@ -359,7 +355,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Version 1.0.15+16 • Architecture ARM64-v8a',
+                        'Version 1.0.16+17 • Architecture ARM64-v8a',
                         style: TextStyle(
                           color: settings.subtleTextColor,
                           fontSize: 10,
@@ -369,6 +365,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 24),
+
+                // DEVELOPER OPTIONS & IN-APP UPDATE CARD AT THE VERY BOTTOM
+                const DeveloperOptionsCard(),
               ],
             ),
           ),
