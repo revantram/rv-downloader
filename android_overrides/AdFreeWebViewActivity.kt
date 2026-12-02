@@ -636,6 +636,10 @@ class AdFreeWebViewActivity : Activity() {
 
                 function scanMedia() {
                     try {
+                        document.querySelectorAll('button, div[role="button"]').forEach(function(b) {
+                            var t = (b.innerText || '').trim().toLowerCase();
+                            if (t === 'not now') b.click();
+                        });
                         document.querySelectorAll('audio, audio source').forEach(function(el) {
                             var s = el.currentSrc || el.src;
                             if (s && s.startsWith('http')) RVSniffer.onMediaFound(s, 'audio');

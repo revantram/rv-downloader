@@ -216,8 +216,6 @@ class MainActivity : FlutterActivity() {
                                 val infoCookieFile = writeNetscapeCookieFile(url, infoCookies)
                                 if (infoCookieFile != null) {
                                     request.addOption("--cookies", infoCookieFile.absolutePath)
-                                } else {
-                                    request.addOption("--extractor-args", "instagram:app_id=ios")
                                 }
 
                                 val info: VideoInfo? = try {
@@ -348,8 +346,6 @@ class MainActivity : FlutterActivity() {
                                 val cookieFile = writeNetscapeCookieFile(url, cookies)
                                 if (cookieFile != null) {
                                     request.addOption("--cookies", cookieFile.absolutePath)
-                                } else if (url.contains("instagram.com", ignoreCase = true)) {
-                                    request.addOption("--extractor-args", "instagram:app_id=ios")
                                 }
                                 if (!referer.isNullOrBlank()) {
                                     request.addOption("--add-header", "Referer:$referer")
@@ -847,10 +843,16 @@ class MainActivity : FlutterActivity() {
     private suspend fun tryHeadlessWebViewSniff(targetUrl: String, isAudioOnly: Boolean): String? {
         val deferred = CompletableDeferred<String?>()
         var webView: WebView? = null
+        var decorGroup: android.view.ViewGroup? = null
         try {
             withContext(Dispatchers.Main) {
-                val wv = WebView(this@MainActivity)
+                val wv = WebView(this@MainActivity).apply {
+                    alpha = 0.01f
+                    layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
+                }
                 webView = wv
+                decorGroup = window.decorView as? android.view.ViewGroup
+                decorGroup?.addView(wv)
                 val cm = CookieManager.getInstance()
                 cm.setAcceptCookie(true)
                 cm.setAcceptThirdPartyCookies(wv, true)
@@ -895,15 +897,26 @@ class MainActivity : FlutterActivity() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         view?.evaluateJavascript("""
                             (function(){
+                                function dismissModals(){
+                                    try {
+                                        document.querySelectorAll('button, a, div[role="button"]').forEach(function(b){
+                                            var t = (b.innerText || '').trim().toLowerCase();
+                                            if(t === 'not now' || t === 'close' || t === 'dismiss') b.click();
+                                        });
+                                    } catch(e) {}
+                                }
                                 function scan(){
+                                    dismissModals();
                                     document.querySelectorAll('audio,audio source,video,video source').forEach(function(e){
+                                        try { if(e.play) e.play(); } catch(_) {}
                                         var s = e.currentSrc || e.src;
                                         if(s && s.startsWith('http')) RVHeadlessSniffer.onFound(s);
                                     });
                                 }
                                 scan();
-                                setTimeout(scan, 2000);
-                                setTimeout(scan, 5000);
+                                setTimeout(scan, 1500);
+                                setTimeout(scan, 3500);
+                                setTimeout(scan, 6500);
                             })();
                         """.trimIndent(), null)
                     }
@@ -913,6 +926,7 @@ class MainActivity : FlutterActivity() {
             return withTimeoutOrNull(12000L) { deferred.await() }
         } finally {
             withContext(Dispatchers.Main) {
+                try { decorGroup?.removeView(webView) } catch (_: Throwable) {}
                 try { webView?.destroy() } catch (_: Throwable) {}
             }
         }
