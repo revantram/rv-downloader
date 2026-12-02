@@ -719,62 +719,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 14),
 
-                          // Action Buttons
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: LiquidButton(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFF0A84FF), Color(0xFF0066CC)],
-                                  ),
-                                  isLoading: _isFetching,
-                                  onTap: _inspectMedia,
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.tune_rounded,
-                                          color: Colors.white, size: 18),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Quality Options',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
+                          // Action Button - Always asks Video Quality or MP3 Music
+                          LiquidButton(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF0A84FF), Color(0xFF0066CC)],
+                            ),
+                            isLoading: _isFetching,
+                            onTap: _inspectMedia,
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.download_rounded,
+                                    color: Colors.white, size: 20),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Download',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 2,
-                                child: LiquidButton(
-                                  backgroundColor: isDark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : const Color(0xFFF1F5F9),
-                                  onTap: _quickDownload,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(Icons.bolt_rounded,
-                                          color: Color(0xFF38BDF8), size: 18),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Quick DL',
-                                        style: TextStyle(
-                                          color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 10),
                           LiquidButton(
