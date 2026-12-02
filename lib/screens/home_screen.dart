@@ -1,4 +1,6 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/download_task.dart';
@@ -27,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String? _detectedPlatformName;
   String? _detectedPlatformIcon;
   SupportedPlatform _platform = SupportedPlatform.generic;
+  bool _showInlineGrabfy = false;
 
   @override
   void initState() {
@@ -75,15 +78,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final text = _urlController.text.trim();
     if (text.isNotEmpty) {
       final plat = UrlDetector.identifyPlatform(text);
+      final isIg = plat == SupportedPlatform.instagram;
+      if (isIg) {
+        Clipboard.setData(ClipboardData(text: text));
+      }
       setState(() {
         _platform = plat;
         _detectedPlatformName = UrlDetector.getPlatformName(plat);
         _detectedPlatformIcon = UrlDetector.getPlatformIcon(plat);
+        if (isIg) {
+          _showInlineGrabfy = true;
+        }
       });
     } else {
       setState(() {
         _detectedPlatformName = null;
         _detectedPlatformIcon = null;
+        _showInlineGrabfy = false;
       });
     }
   }
@@ -846,6 +857,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
 
                 const SliverToBoxAdapter(child: SizedBox(height: 10)),
+
+                if (_showInlineGrabfy)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      child: LiquidGlassCard(
+                        padding: const EdgeInsets.all(10),
+                        borderRadius: 20,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.shield_rounded, color: Color(0xFF22C55E), size: 16),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Grabfy (Ad-Free) • Link copied! Neeche Paste karein',
+                                    style: TextStyle(
+                                      color: theme.primaryTextColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => setState(() => _showInlineGrabfy = false),
+                                  child: Icon(Icons.close_rounded, color: theme.secondaryTextColor, size: 20),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 500,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: AndroidView(
+                                  viewType: 'com.rvbhati.rvdownloader/inline_webview',
+                                  creationParams: const {'url': 'https://grabfy.com/hi/'},
+                                  creationParamsCodec: const StandardMessageCodec(),
+                                  gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                                    Factory<OneSequenceGestureRecognizer>(
+                                      () => EagerGestureRecognizer(),
+                                    ),
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // Tasks Sliver List
                 ListenableBuilder(

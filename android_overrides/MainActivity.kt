@@ -1,5 +1,6 @@
 package com.rvbhati.rvdownloader
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.util.Log
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -26,6 +28,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +97,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // Inline Ad-Free WebView PlatformView
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "com.rvbhati.rvdownloader/inline_webview",
+            InlineWebViewFactory(this)
+        )
 
         // EventChannel for real-time progress callbacks
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, PROGRESS_EVENT_CHANNEL)
@@ -1224,5 +1235,123 @@ class MainActivity : FlutterActivity() {
             Log.e("RVDownloader", "Failed to install APK: ${e.message}")
             false
         }
+    }
+
+    internal fun onInlineWebViewDownload(
+        mediaUrl: String,
+        pageTitle: String,
+        cookies: String,
+        referer: String,
+        isAudioOnly: Boolean
+    ) {
+        sendProgressEvent(mapOf(
+            "type" to "webview_download",
+            "url" to mediaUrl,
+            "title" to pageTitle,
+            "cookies" to cookies,
+            "referer" to referer,
+            "isAudioOnly" to isAudioOnly
+        ))
+    }
+}
+
+private class InlineWebViewFactory(private val activity: MainActivity) :
+    PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+    override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+        @Suppress("UNCHECKED_CAST")
+        val params = args as? Map<String, Any?>
+        val url = params?.get("url")?.toString() ?: "https://grabfy.com/hi/"
+        return InlineBrowserView(activity, url)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private class InlineBrowserView(
+    private val activity: MainActivity,
+    initialUrl: String
+) : PlatformView {
+
+    private val adHosts = listOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adservice.google", "pagead2.googlesyndication.com", "adnxs.com",
+        "popads.net", "popcash.net", "propellerads.com", "exoclick.com",
+        "juicyads.com", "taboola.com", "outbrain.com", "mgid.com",
+        "adsterra.com", "hilltopads.net", "clickadu.com", "admaven.com",
+        "amazon-adsystem.com", "moatads.com", "scorecardresearch.com",
+        "criteo.com", "pubmatic.com", "rubiconproject.com", "openx.net",
+        "smartadserver.com", "yieldmo.com", "adroll.com", "2mdn.net"
+    )
+
+    private val webView: WebView = WebView(activity).apply {
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        cm.setAcceptThirdPartyCookies(this, true)
+
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        }
+
+        setDownloadListener { dlUrl, _, _, mimeType, _ ->
+            if (!dlUrl.isNullOrBlank() && dlUrl.startsWith("http")) {
+                val current = url ?: dlUrl
+                val cookies = CookieManager.getInstance().getCookie(dlUrl)
+                    ?: CookieManager.getInstance().getCookie(current)
+                    ?: ""
+                val isAudio = mimeType?.startsWith("audio/") == true ||
+                    dlUrl.substringBefore('?').lowercase().let {
+                        it.endsWith(".mp3") || it.endsWith(".m4a") || it.endsWith(".wav")
+                    }
+                activity.onInlineWebViewDownload(
+                    dlUrl,
+                    title ?: "Instagram Media",
+                    cookies,
+                    current,
+                    isAudio
+                )
+            }
+        }
+
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val u = request?.url?.toString() ?: return false
+                val lower = u.lowercase()
+                if (adHosts.any { lower.contains(it) }) return true
+                if (!u.startsWith("http://") && !u.startsWith("https://")) return true
+                return false
+            }
+
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val reqUrl = request?.url?.toString()?.lowercase() ?: return null
+                if (adHosts.any { reqUrl.contains(it) }) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                CookieManager.getInstance().flush()
+                view?.evaluateJavascript(
+                    "(function(){try{var s=document.createElement('style');s.innerHTML='ins.adsbygoogle,[id^=\"google_ads_\"],[class*=\"ad-banner\"],iframe[src*=\"doubleclick\"]{display:none!important;}';document.head&&document.head.appendChild(s);}catch(e){}})();",
+                    null
+                )
+            }
+        }
+
+        loadUrl(initialUrl)
+    }
+
+    override fun getView(): View = webView
+
+    override fun dispose() {
+        try { webView.destroy() } catch (_: Throwable) {}
     }
 }

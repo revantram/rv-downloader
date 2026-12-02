@@ -31,8 +31,8 @@ class UpdateService {
   static final UpdateService instance = UpdateService._();
   UpdateService._();
 
-  static const String currentVersion = '1.0.21';
-  static const int currentBuild = 22;
+  static const String currentVersion = '1.0.22';
+  static const int currentBuild = 23;
   static const String repoOwner = 'revantram';
   static const String repoName = 'rv-downloader';
 
