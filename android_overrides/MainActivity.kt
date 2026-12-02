@@ -790,6 +790,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+            }
         } catch (e: Throwable) {
             Log.w("RVDownloader", "Universal web fallback warning: ${e.message}")
         } finally {
