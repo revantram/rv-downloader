@@ -467,6 +467,7 @@ class AdFreeWebViewActivity : Activity() {
             saveBookmarks(
                 listOf(
                     BookmarkItem("Google", "https://www.google.com"),
+                    BookmarkItem("Grabfy (Instagram)", "https://grabfy.com/hi/"),
                     BookmarkItem("YouTube", "https://m.youtube.com"),
                     BookmarkItem("Instagram", "https://www.instagram.com"),
                     BookmarkItem("Gmail", "https://mail.google.com"),

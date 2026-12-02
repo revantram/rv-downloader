@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/download_task.dart';
 import '../services/native_downloader_service.dart';
 import '../services/settings_service.dart';
@@ -259,6 +260,51 @@ class DownloadTaskCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (task.url.toLowerCase().contains('instagram.com'))
+                        InkWell(
+                          onTap: () async {
+                            await Clipboard.setData(ClipboardData(text: task.url));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Instagram link copied! Grabfy me Paste karein.'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                            NativeDownloaderService.instance.openWebView(
+                              'https://grabfy.com/hi/',
+                              title: 'Grabfy (Ad-Free)',
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF16A34A).withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFF4ADE80).withValues(alpha: 0.55),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.download_for_offline_rounded, size: 14, color: Color(0xFF4ADE80)),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Grabfy (Ad-Free)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF4ADE80),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       InkWell(
                         onTap: () {
                           NativeDownloaderService.instance.openUrl(task.url);
