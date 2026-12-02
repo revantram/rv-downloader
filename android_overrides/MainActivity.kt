@@ -212,7 +212,13 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
                                 request.addOption("--user-agent", BROWSER_USER_AGENT)
-                                request.addOption("--extractor-args", "instagram:app_id=ios")
+                                val infoCookies = try { CookieManager.getInstance().getCookie(url) } catch (_: Throwable) { null }
+                                val infoCookieFile = writeNetscapeCookieFile(url, infoCookies)
+                                if (infoCookieFile != null) {
+                                    request.addOption("--cookies", infoCookieFile.absolutePath)
+                                } else {
+                                    request.addOption("--extractor-args", "instagram:app_id=ios")
+                                }
 
                                 val info: VideoInfo? = try {
                                     YoutubeDL.getInstance().getInfo(request)
@@ -339,13 +345,15 @@ class MainActivity : FlutterActivity() {
                                 request.addOption("--no-check-certificates")
                                 request.addOption("--no-warnings")
                                 request.addOption("--user-agent", BROWSER_USER_AGENT)
-                                if (!cookies.isNullOrBlank()) {
-                                    request.addOption("--add-header", "Cookie:$cookies")
+                                val cookieFile = writeNetscapeCookieFile(url, cookies)
+                                if (cookieFile != null) {
+                                    request.addOption("--cookies", cookieFile.absolutePath)
+                                } else if (url.contains("instagram.com", ignoreCase = true)) {
+                                    request.addOption("--extractor-args", "instagram:app_id=ios")
                                 }
                                 if (!referer.isNullOrBlank()) {
                                     request.addOption("--add-header", "Referer:$referer")
                                 }
-                                request.addOption("--extractor-args", "instagram:app_id=ios")
 
                                 val outputTemplate = if (!customTitle.isNullOrBlank() && 
                                     !customTitle.contains("Downloading media", ignoreCase = true) && 
@@ -487,7 +495,7 @@ class MainActivity : FlutterActivity() {
                                         YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
                                     } catch (_: Throwable) {}
                                 } else if (errorMsg.contains("empty media response", ignoreCase = true)) {
-                                    userFriendlyError = "Instagram blocked anonymous access or requires an active session."
+                                    userFriendlyError = "Instagram login zaroori hai: 'Ad-Free WebView' par tap karke Instagram me 1 baar login karein, phir ⬇ DL dabayein!"
                                 }
 
                                 sendProgressEvent(mapOf(
@@ -875,7 +883,10 @@ class MainActivity : FlutterActivity() {
                         if (isMedia && !deferred.isCompleted) {
                             val isAudioUrl = clean.endsWith(".mp3") || clean.endsWith(".m4a") || clean.endsWith(".wav") || clean.endsWith(".ogg") || clean.endsWith(".opus") || clean.endsWith(".aac")
                             if (!isAudioOnly || isAudioUrl || clean.endsWith(".mp4") || clean.endsWith(".m3u8")) {
-                                deferred.complete(reqUrl)
+                                val unchunked = reqUrl
+                                    .replace(Regex("[&?]bytestart=\\d+&byteend=\\d+"), "")
+                                    .replace(Regex("&range=\\d+-\\d+"), "")
+                                deferred.complete(unchunked)
                             }
                         }
                         return super.shouldInterceptRequest(view, request)
@@ -904,6 +915,38 @@ class MainActivity : FlutterActivity() {
             withContext(Dispatchers.Main) {
                 try { webView?.destroy() } catch (_: Throwable) {}
             }
+        }
+    }
+
+    private fun writeNetscapeCookieFile(url: String, rawCookies: String?): File? {
+        if (rawCookies.isNullOrBlank()) return null
+        return try {
+            val host = Uri.parse(url).host?.lowercase() ?: return null
+            val domain = when {
+                host.contains("instagram.com") -> ".instagram.com"
+                host.contains("youtube.com") || host.contains("youtu.be") -> ".youtube.com"
+                host.contains("facebook.com") || host.contains("fb.watch") -> ".facebook.com"
+                host.contains("google.com") -> ".google.com"
+                host.contains("terabox") -> ".terabox.com"
+                else -> ".$host"
+            }
+            val file = File(cacheDir, "ytdlp_cookies_${System.currentTimeMillis()}.txt")
+            val sb = StringBuilder("# Netscape HTTP Cookie File\n")
+            for (pair in rawCookies.split(";")) {
+                val trimmed = pair.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) {
+                    val name = trimmed.substring(0, eq).trim()
+                    val value = trimmed.substring(eq + 1).trim()
+                    if (name.isNotEmpty()) {
+                        sb.append("$domain\tTRUE\t/\tTRUE\t1893456000\t$name\t$value\n")
+                    }
+                }
+            }
+            file.writeText(sb.toString())
+            file
+        } catch (_: Throwable) {
+            null
         }
     }
 

@@ -326,8 +326,11 @@ class AdFreeWebViewActivity : Activity() {
         }
     }
 
-    private fun recordMediaUrl(url: String, kind: String) {
-        if (url.startsWith("blob:") || url.startsWith("data:")) return
+    private fun recordMediaUrl(rawUrl: String, kind: String) {
+        if (rawUrl.startsWith("blob:") || rawUrl.startsWith("data:")) return
+        val url = rawUrl
+            .replace(Regex("[&?]bytestart=\\d+&byteend=\\d+"), "")
+            .replace(Regex("&range=\\d+-\\d+"), "")
         synchronized(seenUrls) {
             if (!seenUrls.add(url)) return
         }
