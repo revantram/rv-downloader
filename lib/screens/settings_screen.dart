@@ -415,7 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Version 1.0.12+13 • Architecture ARM64-v8a',
+                        'Version 1.0.13+14 • Architecture ARM64-v8a',
                         style: TextStyle(
                           color: settings.subtleTextColor,
                           fontSize: 10,

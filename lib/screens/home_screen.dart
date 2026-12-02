@@ -765,6 +765,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+                          LiquidButton(
+                            backgroundColor: isDark
+                                ? const Color(0xFF16A34A).withValues(alpha: 0.16)
+                                : const Color(0xFFDCFCE7),
+                            onTap: () {
+                              final raw = _urlController.text.trim();
+                              final targetUrl = raw.isNotEmpty
+                                  ? (UrlDetector.extractUrl(raw) ?? 'https://www.google.com/search?q=${Uri.encodeComponent(raw)}')
+                                  : 'https://www.google.com';
+                              NativeDownloaderService.instance.openWebView(
+                                targetUrl,
+                                title: 'Ad-Free Browser & Media Sniffer',
+                              );
+                            },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.shield_rounded,
+                                    color: Color(0xFF22C55E), size: 17),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Ad-Free WebView & Media Sniffer (Any Site)',
+                                  style: TextStyle(
+                                    color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),

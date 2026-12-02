@@ -7,7 +7,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.util.Log
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.annotation.NonNull
 import androidx.core.content.FileProvider
 import com.yausername.youtubedl_android.YoutubeDL
@@ -19,11 +26,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -281,7 +291,16 @@ class MainActivity : FlutterActivity() {
                         val quality = call.argument<String>("quality") ?: "best"
                         val isAudioOnly = call.argument<Boolean>("isAudioOnly") ?: false
                         val customTitle = call.argument<String>("customTitle")
-                        val cookies = call.argument<String>("cookies")
+                        val passedCookies = call.argument<String>("cookies")
+                        val cookies = if (!passedCookies.isNullOrBlank()) {
+                            passedCookies
+                        } else {
+                            try {
+                                CookieManager.getInstance().getCookie(url)
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
                         val referer = call.argument<String>("referer")
                         val targetDir = call.argument<String>("targetDir") ?: getPublicDownloadDir()
 
@@ -424,37 +443,33 @@ class MainActivity : FlutterActivity() {
                                 val errorMsg = e.message ?: e.localizedMessage ?: "Download failed: Unknown error"
                                 Log.e("RVDownloader", "startDownload failed: $errorMsg", e)
 
-                                // Universal Web Audio / Media Fallback when yt-dlp cannot extract the URL
-                                if (errorMsg.contains("Unsupported URL", ignoreCase = true) ||
-                                    errorMsg.contains("No video formats found", ignoreCase = true) ||
-                                    errorMsg.contains("Unable to extract", ignoreCase = true)) {
+                                // Universal Web Audio / Media + Headless WebView Sniffer Fallback for ANY failing URL
+                                sendProgressEvent(mapOf(
+                                    "taskId" to taskId,
+                                    "status" to "downloading",
+                                    "progress" to 5.0,
+                                    "eta" to 0L,
+                                    "line" to "Trying universal web media extractor..."
+                                ))
+                                val fallbackFile = tryUniversalWebFallbackDownload(
+                                    taskId = taskId,
+                                    url = url,
+                                    outDir = outDir,
+                                    customTitle = customTitle,
+                                    isAudioOnly = isAudioOnly,
+                                    cookies = cookies,
+                                    referer = referer
+                                )
+                                if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 1024) {
+                                    scanMediaFile(fallbackFile.absolutePath)
                                     sendProgressEvent(mapOf(
                                         "taskId" to taskId,
-                                        "status" to "downloading",
-                                        "progress" to 5.0,
-                                        "eta" to 0L,
-                                        "line" to "Trying universal web media extractor..."
+                                        "status" to "completed",
+                                        "progress" to 100.0,
+                                        "filePath" to fallbackFile.absolutePath,
+                                        "line" to "Downloaded via Universal Web Extractor"
                                     ))
-                                    val fallbackFile = tryUniversalWebFallbackDownload(
-                                        taskId = taskId,
-                                        url = url,
-                                        outDir = outDir,
-                                        customTitle = customTitle,
-                                        isAudioOnly = isAudioOnly,
-                                        cookies = cookies,
-                                        referer = referer
-                                    )
-                                    if (fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 1024) {
-                                        scanMediaFile(fallbackFile.absolutePath)
-                                        sendProgressEvent(mapOf(
-                                            "taskId" to taskId,
-                                            "status" to "completed",
-                                            "progress" to 100.0,
-                                            "filePath" to fallbackFile.absolutePath,
-                                            "line" to "Downloaded via Universal Web Extractor"
-                                        ))
-                                        return@launch
-                                    }
+                                    return@launch
                                 }
 
                                 var userFriendlyError = errorMsg
@@ -667,7 +682,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun tryUniversalWebFallbackDownload(
+    private suspend fun tryUniversalWebFallbackDownload(
         taskId: String,
         url: String,
         outDir: File,
@@ -680,19 +695,17 @@ class MainActivity : FlutterActivity() {
         try {
             // Rewrite Google Drive share links to direct download
             val driveMatch = Regex("""drive\.google\.com/file/d/([a-zA-Z0-9_-]+)""").find(url)
-            val effectiveUrl = if (driveMatch != null) {
-                "https://drive.google.com/uc?export=download&id=${driveMatch.groupValues[1]}"
-            } else {
-                url
+            // Rewrite Instagram reel/p/tv links to public embed endpoint as fallback
+            val igMatch = Regex("""instagram\.com/(?:reel|p|tv)/([A-Za-z0-9_-]+)""").find(url)
+            val effectiveUrl = when {
+                driveMatch != null -> "https://drive.google.com/uc?export=download&id=${driveMatch.groupValues[1]}"
+                igMatch != null -> "https://www.instagram.com/p/${igMatch.groupValues[1]}/embed/captioned/"
+                else -> url
             }
 
-            val (finalUrl, connection) = openFollowingRedirects(effectiveUrl, referer, cookies) ?: return null
+            val (finalUrl, connection) = openFollowingRedirects(effectiveUrl, referer, cookies) ?: Pair(effectiveUrl, null)
             conn = connection
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                conn.disconnect()
-                return null
-            }
+            if (conn != null && conn.responseCode in 200..299) {
 
             val contentType = (conn.contentType ?: "").lowercase()
             val disposition = conn.getHeaderField("Content-Disposition") ?: ""
@@ -782,7 +795,115 @@ class MainActivity : FlutterActivity() {
         } finally {
             try { conn?.disconnect() } catch (_: Throwable) {}
         }
+
+        // Stage 3: Headless WebView Sniffer (executes JS & sniffs real audio/video streams)
+        try {
+            sendProgressEvent(mapOf(
+                "taskId" to taskId,
+                "status" to "downloading",
+                "progress" to 12.0,
+                "eta" to 0L,
+                "line" to "Sniffing media in headless browser..."
+            ))
+            val sniffedUrl = tryHeadlessWebViewSniff(url, isAudioOnly)
+            if (!sniffedUrl.isNullOrBlank()) {
+                val webCookies = try { CookieManager.getInstance().getCookie(sniffedUrl) ?: CookieManager.getInstance().getCookie(url) } catch (_: Throwable) { cookies }
+                val dlPair = openFollowingRedirects(sniffedUrl, url, webCookies)
+                if (dlPair != null) {
+                    val mConn = dlPair.second
+                    try {
+                        if (mConn.responseCode in 200..299) {
+                            val mType = (mConn.contentType ?: "").lowercase()
+                            if (!mType.contains("text/html")) {
+                                val mDisp = mConn.getHeaderField("Content-Disposition") ?: ""
+                                val ext = guessExtension(dlPair.first, mType, isAudioOnly)
+                                val baseName = resolveSafeBaseName(customTitle, mDisp, dlPair.first, null)
+                                val outFile = File(outDir, "$baseName-$taskId.$ext")
+                                val saved = downloadStreamToFile(taskId, mConn, outFile)
+                                if (saved != null) return saved
+                            }
+                        }
+                    } finally {
+                        try { mConn.disconnect() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.w("RVDownloader", "Headless WebView sniff warning: ${e.message}")
+        }
         return null
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private suspend fun tryHeadlessWebViewSniff(targetUrl: String, isAudioOnly: Boolean): String? {
+        val deferred = CompletableDeferred<String?>()
+        var webView: WebView? = null
+        try {
+            withContext(Dispatchers.Main) {
+                val wv = WebView(this@MainActivity)
+                webView = wv
+                val cm = CookieManager.getInstance()
+                cm.setAcceptCookie(true)
+                cm.setAcceptThirdPartyCookies(wv, true)
+                wv.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    userAgentString = BROWSER_USER_AGENT
+                }
+                wv.addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun onFound(u: String?) {
+                        if (!u.isNullOrBlank() && u.startsWith("http") && !deferred.isCompleted) {
+                            deferred.complete(u)
+                        }
+                    }
+                }, "RVHeadlessSniffer")
+
+                wv.webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                        val reqUrl = request?.url?.toString() ?: return null
+                        val clean = reqUrl.substringBefore('?').lowercase()
+                        val isMedia = clean.endsWith(".mp3") || clean.endsWith(".m4a") || clean.endsWith(".wav") ||
+                            clean.endsWith(".ogg") || clean.endsWith(".opus") || clean.endsWith(".aac") ||
+                            clean.endsWith(".mp4") || clean.endsWith(".webm") || clean.endsWith(".m3u8") ||
+                            reqUrl.contains("videoplayback", ignoreCase = true) ||
+                            (reqUrl.contains("cdninstagram.com") && reqUrl.contains(".mp4")) ||
+                            (reqUrl.contains("fbcdn.net") && reqUrl.contains(".mp4"))
+                        if (isMedia && !deferred.isCompleted) {
+                            val isAudioUrl = clean.endsWith(".mp3") || clean.endsWith(".m4a") || clean.endsWith(".wav") || clean.endsWith(".ogg") || clean.endsWith(".opus") || clean.endsWith(".aac")
+                            if (!isAudioOnly || isAudioUrl || clean.endsWith(".mp4") || clean.endsWith(".m3u8")) {
+                                deferred.complete(reqUrl)
+                            }
+                        }
+                        return super.shouldInterceptRequest(view, request)
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        view?.evaluateJavascript("""
+                            (function(){
+                                function scan(){
+                                    document.querySelectorAll('audio,audio source,video,video source').forEach(function(e){
+                                        var s = e.currentSrc || e.src;
+                                        if(s && s.startsWith('http')) RVHeadlessSniffer.onFound(s);
+                                    });
+                                }
+                                scan();
+                                setTimeout(scan, 2000);
+                                setTimeout(scan, 5000);
+                            })();
+                        """.trimIndent(), null)
+                    }
+                }
+                wv.loadUrl(targetUrl)
+            }
+            return withTimeoutOrNull(12000L) { deferred.await() }
+        } finally {
+            withContext(Dispatchers.Main) {
+                try { webView?.destroy() } catch (_: Throwable) {}
+            }
+        }
     }
 
     private fun openFollowingRedirects(startUrl: String, referer: String?, cookies: String? = null): Pair<String, HttpURLConnection>? {
@@ -886,15 +1007,16 @@ class MainActivity : FlutterActivity() {
 
         val audioPatterns = listOf(
             Regex("""<meta[^>]+property=["']og:audio(?::url|:secure_url)?["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<audio[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<source[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""["'](?:audioUrl|audio_url|streamUrl|stream_url|contentUrl)["']\s*:\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<audio[^>]+(?:src|data-src|data-audio)=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<source[^>]+(?:src|data-src)=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""["'](?:audioUrl|audio_url|streamUrl|stream_url|contentUrl|file)["']\s*:\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE),
             Regex("""https?://[^\s"'<>\\]+\.(?:mp3|m4a|wav|ogg|opus|aac|flac|weba)(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
         )
 
         val videoPatterns = listOf(
             Regex("""<meta[^>]+property=["']og:video(?::url|:secure_url)?["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
-            Regex("""<video[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""<video[^>]+(?:src|data-src|data-video)=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""["'](?:video_url|videoUrl|playbackUrl|hd_src|sd_src)["']\s*:\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE),
             Regex("""https?://[^\s"'<>\\]+\.(?:mp4|webm|m3u8)(?:\?[^\s"'<>\\]*)?""", RegexOption.IGNORE_CASE)
         )
 
