@@ -327,46 +327,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // Privacy & Personal Note
-                _buildSectionHeader('APPLICATION INFO', settings.secondaryTextColor),
-                const SizedBox(height: 8),
-                LiquidGlassCard(
-                  padding: const EdgeInsets.all(16),
-                  borderRadius: 20,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'RV Downloader - Personal Media Downloader',
-                        style: TextStyle(
-                          color: settings.primaryTextColor,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Built strictly for private personal offline backup use. Powered by native yt-dlp Python engine.',
-                        style: TextStyle(
-                          color: settings.secondaryTextColor,
-                          fontSize: 11,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Version 1.0.19+20 • Architecture ARM64-v8a',
-                        style: TextStyle(
-                          color: settings.subtleTextColor,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
                 // DEVELOPER OPTIONS & IN-APP UPDATE CARD AT THE VERY BOTTOM
                 const DeveloperOptionsCard(),
               ],
