@@ -134,7 +134,7 @@ class _RootNavigationContainerState extends State<RootNavigationContainer> {
                 filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
                     color: theme.bottomNavBg,
                     borderRadius: BorderRadius.circular(30),
@@ -151,28 +151,32 @@ class _RootNavigationContainerState extends State<RootNavigationContainer> {
                     ],
                   ),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildNavItem(
-                        index: 0,
-                        icon: Icons.cloud_download_rounded,
-                        activeIcon: Icons.cloud_download_rounded,
-                        label: 'Downloader',
-                        isDark: isDark,
+                      Expanded(
+                        child: _buildNavItem(
+                          index: 0,
+                          icon: Icons.cloud_download_rounded,
+                          activeIcon: Icons.cloud_download_rounded,
+                          isDark: isDark,
+                        ),
                       ),
-                      _buildNavItem(
-                        index: 1,
-                        icon: Icons.folder_rounded,
-                        activeIcon: Icons.folder_rounded,
-                        label: 'Storage',
-                        isDark: isDark,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildNavItem(
+                          index: 1,
+                          icon: Icons.folder_rounded,
+                          activeIcon: Icons.folder_rounded,
+                          isDark: isDark,
+                        ),
                       ),
-                      _buildNavItem(
-                        index: 2,
-                        icon: Icons.settings_rounded,
-                        activeIcon: Icons.settings_rounded,
-                        label: 'Settings',
-                        isDark: isDark,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildNavItem(
+                          index: 2,
+                          icon: Icons.settings_rounded,
+                          activeIcon: Icons.settings_rounded,
+                          isDark: isDark,
+                        ),
                       ),
                     ],
                   ),
@@ -189,7 +193,6 @@ class _RootNavigationContainerState extends State<RootNavigationContainer> {
     required int index,
     required IconData icon,
     required IconData activeIcon,
-    required String label,
     required bool isDark,
   }) {
     final isSelected = _currentIndex == index;
@@ -207,12 +210,12 @@ class _RootNavigationContainerState extends State<RootNavigationContainer> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF0A84FF).withValues(alpha: isDark ? 0.22 : 0.15)
+              ? const Color(0xFF0A84FF).withValues(alpha: isDark ? 0.22 : 0.14)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(24),
           border: isSelected
               ? Border.all(
                   color: isDark
@@ -222,30 +225,16 @@ class _RootNavigationContainerState extends State<RootNavigationContainer> {
                 )
               : null,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSelected ? activeIcon : icon,
-              size: 22,
-              color: isSelected
-                  ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0A84FF))
-                  : (isDark
-                      ? Colors.white.withValues(alpha: 0.45)
-                      : const Color(0xFF64748B)),
-            ),
-            if (isSelected) ...[
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF0A84FF),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ],
+        child: Center(
+          child: Icon(
+            isSelected ? activeIcon : icon,
+            size: 24,
+            color: isSelected
+                ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0A84FF))
+                : (isDark
+                    ? Colors.white.withValues(alpha: 0.48)
+                    : const Color(0xFF64748B)),
+          ),
         ),
       ),
     );
